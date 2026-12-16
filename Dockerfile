@@ -6,7 +6,7 @@
 # The admin console is build output, never committed: produce the
 # go:embed input here, mirroring `make update-frontend` (vite.config.js
 # writes ../internal/adminapi/static/dist relative to web/).
-FROM --platform=$BUILDPLATFORM node:24-alpine@sha256:a34ab6d7f6f4813f4d0c5469d74685604b962fbdbf5793a7bc7b4998ecb867c8 AS console
+FROM --platform=$BUILDPLATFORM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS console
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
