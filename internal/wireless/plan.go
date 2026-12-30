@@ -465,7 +465,8 @@ func WlanListHash(wls []Wlan) string {
 		// envelope, so on a record without the bit a das flip mints a
 		// fresh sha over a byte-identical render — bounded to one
 		// idempotent full provisioning; the model set {U7PG2} carries
-		// the bit (bench device fw_caps 0xE7FD3F3F).
+		// the bit (bench device fw_caps 0xE7FEFD3F = 3892247871, the
+		// recorded harness value).
 		if w.AccountingEnabled {
 			e["accounting_enabled"] = true
 			acct := make([]map[string]any, 0, len(w.AcctServers))

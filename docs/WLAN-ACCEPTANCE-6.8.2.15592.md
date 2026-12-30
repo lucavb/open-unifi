@@ -918,7 +918,8 @@ once per index, dad.client.<i>.cidr=`<ip>`/32 per server),
 WlanListHash joins the knob under the accounting gate (the
 envelope-external capability arm recorded as a bounded residual), and
 §12 row 1014 / §4.3 / §8 are flipped implemented. The bench AP's
-fw_caps (0xE7FD3F3F) carries the bit. The live half is closed by the
+fw_caps (0xE7FEFD3F = 3892247871, the recorded harness value) carries
+the bit. The live half is closed by the
 2026-09-20 round below: the accounting push with das on and the
 accounting-off revert are device-verified byte-exact; the
 Interim-Update session proof and console round-trip remain open.
