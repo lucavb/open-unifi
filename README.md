@@ -279,6 +279,7 @@ Per-device SSH-password changes are bench/live-round owed, not live-proven.
 - `docs/PROTOCOL-mgmt.md` — response envelope, `mgmt_cfg`/`system_cfg`/`blocked_sta` builders, full response catalog.
 - `docs/PROTOCOL-discovery.md` — UDP/10001 packet + TLV tables.
 - `docs/PROTOCOL-systemcfg-wireless.md` — `radio.*`/`aaa.*`/`wireless.*` schema, VLAN/bridge wiring, `users.1` password format.
+- `docs/evidence/` — vendored external reference captures, byte-exact with provenance (blob SHAs, source commit, license) in each directory's README.
 
 Note on provenance: the protocol docs occasionally cite `decomp/…` source names
 from the untracked local decompilation workspace (source jar
