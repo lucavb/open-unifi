@@ -1,10 +1,10 @@
 import { mount, flushPromises } from "@vue/test-utils";
 import { defineComponent, h, provide } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import ClientsCard from "./components/ClientsCard.vue";
-import DevicesCard from "./components/DevicesCard.vue";
-import EventsCard from "./components/EventsCard.vue";
-import WirelessCard from "./components/WirelessCard.vue";
+import DevicePanel from "./components/DevicePanel.vue";
+import ClientsView from "./views/ClientsView.vue";
+import DevicesView from "./views/DevicesView.vue";
+import EventsView from "./views/EventsView.vue";
 import { ApiError, api, is401, REQUEST_TIMEOUT_MS, setAuthToken } from "./api";
 import { parseVlan, collectWlans, defaultWlanRow, rowFromWlan } from "./wireless";
 import { CONSOLE_KEY, useConsole } from "./useConsole";
@@ -68,7 +68,7 @@ const Host = defineComponent({
   setup() {
     store = useConsole();
     provide(CONSOLE_KEY, store);
-    return () => h("main", [h(DevicesCard), h(ClientsCard), h(EventsCard), h(WirelessCard)]);
+    return () => h("main", [h(DevicesView), h(ClientsView), h(EventsView), store.panelMac ? h(DevicePanel) : null]);
   }
 });
 
@@ -117,6 +117,9 @@ function makeFetch(): ReturnType<typeof vi.fn> {
 async function mountConsole(selectedMac = MAC_A) {
   window.sessionStorage.setItem("ou_wl_mac", selectedMac);
   wrapper = mount(Host, { attachTo: document.body });
+  // The editor has to be on screen while its first load runs.
+  store.panelMac = selectedMac;
+  store.panelTab = "wifi";
   await settle();
   return wrapper;
 }
@@ -206,10 +209,11 @@ describe("frontend integrity behaviors", () => {
 
   it("detects a conflict when only a preserved server-side WLAN field changes", async () => {
     const original = { ...wlan("Office"), id: "stable-id", band: "5g" };
-    let polls = 0;
-    wirelessGet = () => json({ wlans: [{ ...original, band: polls++ === 0 ? "5g" : "2g" }] });
+    let band = "5g";
+    wirelessGet = () => json({ wlans: [{ ...original, band }] });
     const view = await mountConsole(MAC_A);
     await ssidInput().setValue("Draft SSID");
+    band = "2g";
     await store.refreshAll();
     await settle();
     expect(store.wlConflict).toBe(true);
@@ -403,7 +407,7 @@ describe("frontend integrity behaviors", () => {
     const view = await mountConsole(MAC_A);
     expect(fetchMock.mock.calls.some(([input]) => pathFor(input as RequestInfo) === `/api/v1/devices/${encodeURIComponent(MAC_A)}/wireless`)).toBe(true);
 
-    await view.find("#wlDevice").setValue(MAC_B);
+    store.openDevice(MAC_B, "wifi");
     await settle();
     expect((ssidInput().element as HTMLInputElement).value).toBe("Network B");
 
@@ -438,9 +442,9 @@ describe("frontend integrity behaviors", () => {
     expect(store.wlDirty).toBe(true);
     expect((ssidInput().element as HTMLInputElement).value).toBe("Draft A");
 
-    await view.find("#wlDevice").setValue(MAC_B);
+    store.openDevice(MAC_B, "wifi");
     await settle();
-    await view.find("#wlDevice").setValue(MAC_A);
+    store.openDevice(MAC_A, "wifi");
     await settle();
     expect((ssidInput().element as HTMLInputElement).value).toBe("Draft A");
     expect(view.text()).toContain("Unsaved changes. Switching devices keeps this draft.");
@@ -458,11 +462,11 @@ describe("frontend integrity behaviors", () => {
     expect(store.wlMac).toBe(MAC_A);
     expect(store.wlUnavailable).toBe(true);
     expect((ssidInput().element as HTMLInputElement).value).toBe("Unmanaged draft");
-    expect(view.find("#wlDevice").text()).toContain("no longer managed");
+    expect(view.text()).toContain("no longer managed");
     expect((view.get("#wlSave").element as HTMLButtonElement).disabled).toBe(true);
-    await view.find("#wlDevice").setValue(MAC_B);
+    store.openDevice(MAC_B, "wifi");
     await settle();
-    await view.find("#wlDevice").setValue(MAC_A);
+    store.openDevice(MAC_A, "wifi");
     await settle();
     expect((ssidInput().element as HTMLInputElement).value).toBe("Unmanaged draft");
   });
@@ -502,7 +506,7 @@ describe("frontend integrity behaviors", () => {
 
     await ssidInput().setValue("Typed while saving");
     expect((ssidInput().element as HTMLInputElement).value).toBe("Typed while saving");
-    await view.find("#wlDevice").setValue(MAC_B);
+    store.openDevice(MAC_B, "wifi");
     await settle();
     await ssidInput().setValue("Draft B");
     expect(fetchMock.mock.calls.some(([input, init]) =>
@@ -513,7 +517,7 @@ describe("frontend integrity behaviors", () => {
     await settle();
     expect((ssidInput().element as HTMLInputElement).value).toBe("Draft B");
 
-    await view.find("#wlDevice").setValue(MAC_A);
+    store.openDevice(MAC_A, "wifi");
     await settle();
     expect((ssidInput().element as HTMLInputElement).value).toBe("Typed while saving");
     expect(store.wlDirty).toBe(true);
@@ -664,7 +668,7 @@ describe("frontend integrity behaviors", () => {
     const button = (text: string) => view.findAll("button").find((candidate) => candidate.text() === text)!;
     await button("Clients").trigger("click");
     await settle();
-    await button("Hide clients").trigger("click");
+    await button("WiFi").trigger("click");
     stale.resolve(json({ clients: [{ mac: "stale-session", connected: true }] }));
     await settle();
     await button("Clients").trigger("click");

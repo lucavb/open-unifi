@@ -1,30 +1,30 @@
 <script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted } from "vue";
 import { useConsoleStore } from "../useConsole";
-import type { ClientView } from "../types";
 
 const c = useConsoleStore();
-defineProps<{ clients: ClientView[]; hasData: boolean; loading: boolean; error: string; mac: string }>();
+const props = defineProps<{ mac: string }>();
+onMounted(() => c.showDeviceClients(props.mac));
+onBeforeUnmount(() => c.hideDeviceClients(props.mac));
+const clients = computed(() => c.clientData[props.mac]);
+const loading = computed(() => c.clientLoading[props.mac] ?? false);
+const error = computed(() => c.clientRowErrors[props.mac] ?? "");
 </script>
 
 <template>
-  <tr class="clients-row">
-    <td colspan="11">
-      <div v-if="error" class="empty" role="alert">Could not load client sessions: {{ error }} <button type="button" class="btn-ghost btn-small" @click="c.refreshDeviceClients(mac)">Try again</button></div>
-      <div v-if="loading && !hasData" class="empty" role="status">Loading client sessions&hellip;</div>
-      <div v-else-if="hasData && !clients.length" class="empty">no client sessions recorded</div>
-      <table v-if="hasData && clients.length" class="clients-table">
-        <thead><tr><th>Client</th><th>State</th><th>Last seen</th></tr></thead>
-        <tbody>
-          <tr v-for="cl in clients" :key="cl.mac">
-            <td class="mono">{{ cl.mac }}</td>
-            <td>
-              <span v-if="cl.connected" class="badge live">connected</span>
-              <span v-else class="badge state-unknown">disconnected</span>
-            </td>
-            <td class="mono">{{ c.lastSeenText(cl.last_seen) }}</td>
-          </tr>
-        </tbody>
-      </table>
-    </td>
-  </tr>
+  <div class="stack">
+    <div v-if="error" class="alert" role="alert">Could not load client sessions: {{ error }} <button type="button" class="btn small" @click="c.refreshDeviceClients(mac)">Try again</button></div>
+    <div v-if="loading && !clients" class="muted" role="status">Loading client sessions&hellip;</div>
+    <div v-else-if="clients && !clients.length" class="muted">no client sessions recorded</div>
+    <table v-if="clients && clients.length">
+      <thead><tr><th scope="col">Client</th><th scope="col">State</th><th scope="col">Last seen</th></tr></thead>
+      <tbody>
+        <tr v-for="cl in clients" :key="cl.mac">
+          <td class="mono">{{ cl.mac }}</td>
+          <td><span class="chip" :class="cl.connected ? 'tone-ok' : 'tone-off'">{{ cl.connected ? "connected" : "disconnected" }}</span></td>
+          <td class="mono">{{ c.lastSeenText(cl.last_seen) }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
 </template>

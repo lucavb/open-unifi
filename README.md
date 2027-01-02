@@ -22,7 +22,7 @@ over the standard inform channel.
 - `internal/adminapi/` — REST under `/api/v1/*`, bearer-token auth, embedded web console at `/`.
 - `internal/app/` — glue: Backend adapter over the store, wireless config persistence, metrics poller.
 - `internal/metrics/` — Prometheus collectors (`openunifi_*`).
-- `web/` — the admin console: a minimal Vite project (Vue 3, no runtime compiler); its build output `internal/adminapi/static/dist` is never committed — the CI web job and the Docker image's node stage build it, and it is go:embed'ed into the single-binary deploy.
+- `web/` — the admin console: a minimal Vite project (Vue 3, no runtime compiler) with a network map as its home page and Playwright tests in `web/e2e/`; its build output `internal/adminapi/static/dist` is never committed — the CI web job and the Docker image's node stage build it, and it is go:embed'ed into the single-binary deploy.
 - `docs/` — protocol specifications (bytecode-cited).
 
 ## Build & run
@@ -37,7 +37,7 @@ make hooks          # one-time: install pinned lefthook + golangci-lint, wire gi
 make lint           # golangci-lint, pinned to CI's version
 ```
 
-Git hooks: `make hooks` is one-time setup per clone. pre-commit formats and lints only the staged Go files (fast, auto-fixes and re-stages); pre-push runs the full CI matrix (`make check`, `make build`, `make lint`) in parallel, so a push that passes locally passes CI. The first run on a new machine is slower while caches warm — `make hooks-prime` warms them ahead of time. Both hooks honor the standard lefthook bypass: `LEFTHOOK=0` skips them.
+Git hooks: `make hooks` is one-time setup per clone. pre-commit formats and lints only the staged Go files (fast, auto-fixes and re-stages); pre-push runs the Go jobs of CI (`make check`, `make build`, `make lint`) in parallel; it does not run the `web/` unit or Playwright tests. The first run on a new machine is slower while caches warm — `make hooks-prime` warms them ahead of time. Both hooks honor the standard lefthook bypass: `LEFTHOOK=0` skips them.
 
 ```
 go run ./cmd/openunifi \
@@ -118,7 +118,7 @@ named volumes work as-is.
 
 1. Start the controller on a host the device can reach.
 2. On the device (SSH, factory creds): `set-inform http://<controller-host>:8080/inform`.
-3. The device's first inform appears in the console's *Adopt candidates* (or
+3. The device's first inform appears in the console's *Adopt* page (or
    `POST /api/v1/pending/<mac>/adopt`).
 4. The controller pushes `mgmt_cfg` with a fresh per-device `x_authkey`;
    the device re-keys automatically and reports back. Full provisioning
@@ -207,7 +207,7 @@ a connect on another, in either order; the controller correlates the two
 Each event carries the client, AP(s), SSID, channel, and — on disconnect —
 the connection time and data used.
 
-- **Current assignment** needs no setup: the console's *Clients* card and
+- **Current assignment** needs no setup: the console's *Clients* page and
   `GET /api/v1/clients` show which AP every client is on now (or was last seen
   on).
 - **Log lines** are always written (`client event` at info level).
@@ -221,7 +221,7 @@ the connection time and data used.
   stops startup. Turning the flag off stops recording but does not delete the
   file.
 
-With history on, the console's *Client events* card and
+With history on, the console's *Events* page and
 `GET /api/v1/events?client=&ap=&key=&since=&until=&limit=` list the events
 (newest first), and `GET /api/v1/clients/{mac}/history` returns the AP
 assignment intervals `{ap, ap_name, ssid, channel, from, to}` (times in unix

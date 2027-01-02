@@ -208,30 +208,23 @@ export interface WlansEnvelope {
 
 // ---- UI-side row state ------------------------------------------------------
 
-/** Per-device console row: the display fields plus the in-progress edit state. */
-export interface DeviceRowState {
-  mac: string;
+/** Editable device settings as the form holds them. */
+export interface DeviceDraftFields {
   name: string;
-  model: string;
-  ip: string;
-  /** state === 3 — the LED/country/SSH editors render only for adopted devices. */
-  adopted: boolean;
-  stateLabel: string;
-  stateClass: string;
-  /** v-model of the brightness number input; "" = leave unchanged (server pointer). */
+  /** "" = leave unchanged (server pointer). */
   ledBright: string;
-  /** v-model of the color input; "" = the jar default (explicit clear when saved). */
+  /** "" = the jar default (explicit clear when saved). */
   ledColor: string;
-  /** v-model of the country number input. */
   country: string;
-  countrySaved: string;
-  /** v-model of the keys textarea (one authorized_keys line per row). */
+  /** one authorized_keys line per row. */
   keysText: string;
-  keysSaved: string;
-  /** v-model of the password input; intentionally never populated from the wire. */
+}
+
+export interface DeviceDraft extends DeviceDraftFields {
+  /** never populated from the wire. */
   sshPwd: string;
-  /** whether the device currently has a managed SSH password. */
-  sshSet: boolean;
+  /** the server values the edits are based on. */
+  base: DeviceDraftFields;
 }
 
 /** The §12 accounting block preserved through console saves (wpa-eap rows only). */

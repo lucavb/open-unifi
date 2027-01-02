@@ -19,21 +19,16 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <header class="top">
-    <h1>open-unifi controller</h1>
-    <span class="sub" id="whoami">{{ c.whoami }}</span>
-    <span class="spacer"></span>
-    <div class="tokenbox" id="tokenbox" v-show="c.showTokenBox">
-      <label for="token" class="sub">Admin token</label>
-      <input
-        type="password"
-        id="token"
-        v-model="c.tokenInput"
-        placeholder="Bearer token"
-        autocomplete="off"
-        @keydown.enter="c.saveToken"
-      >
-      <button type="button" class="btn btn-small" id="tokenSave" @click="c.saveToken">Save</button>
-    </div>
-  </header>
+  <div class="tokenbox card" id="tokenbox" v-show="c.showTokenBox && c.needToken">
+    <label for="token">Admin token</label>
+    <input
+      type="password"
+      id="token"
+      v-model="c.tokenInput"
+      placeholder="Bearer token"
+      autocomplete="off"
+      @keydown.enter="c.saveToken"
+    >
+    <button type="button" class="btn primary" id="tokenSave" @click="c.saveToken">Save</button>
+  </div>
 </template>

@@ -1,4 +1,4 @@
-// Display helpers for the clients + client event log cards.
+// Display helpers for the client and client event log views.
 import type { AssignmentView, EventView } from "./types";
 
 /** Event keys the log offers (mirroring the official controller's keys) with
