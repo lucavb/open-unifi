@@ -179,7 +179,8 @@ export function collectWlans(
     const w: WlanRowPayload = {
       ...(row.preserved.id !== undefined ? { id: row.preserved.id } : {}),
       ssid: String(row.ssid).trim(),
-      name: String(row.name).trim(),
+      // The API requires a name; an empty one takes the SSID.
+      name: String(row.name).trim() || String(row.ssid).trim(),
       security: row.security,
       passphrase: row.passphrase,
       // Preserve an invalid value as an invalid sentinel so validateWlan
