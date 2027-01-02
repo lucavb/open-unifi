@@ -25,6 +25,7 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"time"
@@ -510,8 +511,31 @@ type Backend interface {
 	DeleteDeviceRadioIntent(ctx context.Context, mac, radio string) (RadioView, error)
 }
 
-// version reports the module version for /api/v1/whoami.
-const version = "0.1.0-dev"
+// version is what /api/v1/whoami reports.
+var version = func() string {
+	if stampedVersion != "" {
+		return stampedVersion
+	}
+	var revision, suffix string
+	if info, ok := debug.ReadBuildInfo(); ok {
+		for _, s := range info.Settings {
+			switch {
+			case s.Key == "vcs.revision":
+				revision = s.Value
+			case s.Key == "vcs.modified" && s.Value == "true":
+				suffix = "-dirty"
+			}
+		}
+	}
+	if len(revision) < 7 {
+		return "dev"
+	}
+	return "sha-" + revision[:7] + suffix
+}()
+
+// stampedVersion is set at link time by builds that have no git metadata,
+// such as the container image.
+var stampedVersion string
 
 // ---- Low-cardinality metrics route labels ------------------------------
 

@@ -16,7 +16,7 @@ test: web-dist
 # Dev convenience: loopback-only admin with a throwaway token; for anything
 # exposed use a real --admin-token behind an HTTPS reverse proxy.
 run: web-dist
-	$(DEV_ENV) $(GO) run ./cmd/openunifi --listen-inform :8080 --listen-admin 127.0.0.1:8443 --admin-token dev-local
+	$(DEV_ENV) $(GO) run -buildvcs=true ./cmd/openunifi --listen-inform :8080 --listen-admin 127.0.0.1:8443 --admin-token dev-local
 
 # CI job "check" only — golangci-lint is a separate workflow job (AGENTS.md).
 # Format only the tracked sources: a bare `gofmt -l .` also walks gitignored

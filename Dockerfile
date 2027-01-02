@@ -17,6 +17,8 @@ FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:8a75a689dd0c842764e6df0
 
 ARG TARGETOS=linux
 ARG TARGETARCH=amd64
+# Shown in the console. .git is not in the build context, so pass it in.
+ARG VERSION
 
 WORKDIR /src
 COPY go.mod go.sum ./
@@ -28,7 +30,7 @@ RUN rm -rf internal/adminapi/static/dist
 COPY --from=console /src/internal/adminapi/static/dist ./internal/adminapi/static/dist
 RUN mkdir -p /out/data
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
-    go build -trimpath -ldflags="-s -w" -o /out/openunifi ./cmd/openunifi
+    go build -trimpath -ldflags="-s -w -X github.com/lucavb/open-unifi/internal/adminapi.stampedVersion=$VERSION" -o /out/openunifi ./cmd/openunifi
 
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 COPY --from=build /out/openunifi /openunifi
