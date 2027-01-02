@@ -1,27 +1,30 @@
 {
-  "name": "open-unifi-web",
-  "private": true,
-  "version": "0.1.0",
-  "type": "module",
-  "scripts": {
-    "build": "vue-tsc --noEmit && vite build",
-    "test": "vitest run",
-    "typecheck:e2e": "tsc -p tsconfig.e2e.json",
-    "e2e": "npm run build && npm run typecheck:e2e && playwright test"
-  },
-  "dependencies": {
-    "vue": "3.5.48"
-  },
-  "devDependencies": {
-    "@axe-core/playwright": "4.14.1",
-    "@playwright/test": "1.66.1",
-    "@types/node": "26.6.12",
-    "@vitejs/plugin-vue": "6.1.2",
-    "@vue/test-utils": "2.6.0",
-    "happy-dom": "21.0.4",
-    "typescript": "5.9.3",
-    "vite": "8.4.6",
-    "vitest": "5.1.2",
-    "vue-tsc": "3.4.5"
-  }
+    "name": "open-unifi-web",
+    "private": true,
+    "version": "0.1.0",
+    "type": "module",
+    "scripts": {
+        "build": "vue-tsc --noEmit && vite build",
+        "test": "vitest run",
+        "typecheck:e2e": "tsc -p tsconfig.e2e.json",
+        "e2e": "npm run build && npm run typecheck:e2e && playwright test",
+        "format": "prettier --write --ignore-unknown .",
+        "format:check": "prettier --check --ignore-unknown ."
+    },
+    "dependencies": {
+        "vue": "3.5.48"
+    },
+    "devDependencies": {
+        "@axe-core/playwright": "4.14.1",
+        "@playwright/test": "1.66.1",
+        "@types/node": "26.6.12",
+        "@vitejs/plugin-vue": "6.1.2",
+        "@vue/test-utils": "2.6.0",
+        "happy-dom": "21.0.4",
+        "prettier": "3.10.3",
+        "typescript": "5.9.3",
+        "vite": "8.4.6",
+        "vitest": "5.1.2",
+        "vue-tsc": "3.4.5"
+    }
 }
