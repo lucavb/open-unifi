@@ -1,7 +1,9 @@
 # open-unifi
 
 A minimal, self-contained UniFi control plane for UniFi devices — currently
-targeting the UAP-AC-Pro-Gen2 (`U7PG2`): inform/adoption protocol server,
+targeting the UAP-AC-Pro-Gen2 (`U7PG2`, live-proven) plus the Tier-1 qca956x
+siblings at the parameter level (`U7LT`, `U7MP`, `U7MSH`, `U7LR` —
+fixture-pinned, no bench hardware yet): inform/adoption protocol server,
 admin REST API + web console, and Prometheus metrics. The Terraform provider
 lives in [terraform-provider-open-unifi](https://github.com/lucavb/terraform-provider-open-unifi).
 Wire behavior was reverse-engineered byte-for-byte from the official
@@ -271,6 +273,10 @@ Managed WLANs and per-device SSH public keys are pushed to adopted
 devices on the normal inform loop (`system_cfg` full provisioning). End-user
 WLAN acceptance evidence for U7PG2 firmware 6.8.2.15592 remains tracked in
 `docs/WLAN-ACCEPTANCE-6.8.2.15592.md` (template, not a release claim).
+The Tier-1 siblings (U7LT/U7MP/U7MSH/U7LR) are supported at the parameter
+level with live acceptance NOT RUN (no bench hardware):
+`docs/WLAN-ACCEPTANCE-TIER1-6.8.2.15592.md`, matrix in
+`docs/PROTOCOL-systemcfg-system.md` §7.
 Per-device SSH-password changes are bench/live-round owed, not live-proven.
 
 ## Protocol documentation
@@ -279,7 +285,8 @@ Per-device SSH-password changes are bench/live-round owed, not live-proven.
 - `docs/PROTOCOL-mgmt.md` — response envelope, `mgmt_cfg`/`system_cfg`/`blocked_sta` builders, full response catalog.
 - `docs/PROTOCOL-discovery.md` — UDP/10001 packet + TLV tables.
 - `docs/PROTOCOL-systemcfg-wireless.md` — `radio.*`/`aaa.*`/`wireless.*` schema, VLAN/bridge wiring, `users.1` password format.
-- `docs/PROTOCOL-systemcfg-system.md` — the model-/system-class section inventory of the 2026-12-30 official-push closure (mark/qos/macacl/resolv/iptables family/switch/acsdfs), cap-bit gates, deltas reconciliation, residuals.
+- `docs/PROTOCOL-systemcfg-system.md` — the model-/system-class section inventory of the 2026-12-30 official-push closure (mark/qos/macacl/resolv/iptables family/switch/acsdfs), cap-bit gates, deltas reconciliation, residuals, and the Tier-1 model support matrix (§7).
+- `docs/WLAN-ACCEPTANCE-TIER1-6.8.2.15592.md` — NOT-RUN live acceptance templates for the Tier-1 qca956x siblings (U7LT/U7MP/U7MSH/U7LR).
 - `docs/evidence/` — vendored external reference captures, byte-exact with provenance (blob SHAs, source commit, license) in each directory's README.
 
 Note on provenance: the protocol docs occasionally cite `decomp/…` source names

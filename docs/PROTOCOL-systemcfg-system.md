@@ -71,7 +71,7 @@ assignments come from rust-apctl's byte-verified cap table
 (`apcfg/src/lib.rs`). The vendored capture carries no caps words: the bits
 are observed only on the bench U7PG2's live record (`fw_caps=3892247871`,
 `wifi_caps=559857373`, `wifi_caps2=48`; no `fw3_caps`, so `multicast.inspect`
-renders `false` there) and are unobserved for the Tier-1 models.
+renders `false` there) and are unobserved for the Tier-1 models (§7).
 
 Goldens: `internal/server/systemcfg/officialpush_golden_test.go` — the
 model-class row set per section in capture order (tied to the vendored
@@ -186,3 +186,71 @@ U7IW hybrid (3 ports, rear-jack uplink `port_idx` 3 — bridge to the switch
 lane), U7EDU/U7IWP (EOL 4.3.28.11361, never ran 6.8.x), ledbar extension
 beyond `{U7PG2}` (no Tier-1 evidence for the hardware bit), outdoor site
 setting, display-name registry, U6/U7 Wi-Fi-7 and USW lanes.
+
+## 7. Tier-1 model support matrix (parameter level)
+
+The qca956x Tier-1 siblings — U7LT (UAP-AC-Lite), U7MP (UAP-AC-Mesh-Pro),
+U7MSH (UAP-AC-Mesh), U7LR (UAP-AC-LR) — run the same 6.8.2.15592 firmware
+line as the bench U7PG2 (shown for
+U7LT by the vendored capture, assumed for U7MP, U7MSH and U7LR) and are
+rendered with its class shape (the official-push closure rows in it are not
+yet applied on hardware). Support is **parameter-level**: the only
+model-keyed branch is the ledbar block (`ledbarModels`, U7PG2 only);
+otherwise a model differs only in record facts, and every such fact flows
+from the record the way a live inform supplies it.
+Fixtures + table-driven pins: `internal/server/systemcfg/tier1_models_test.go`.
+
+| model | eth ports | antenna gain ng/na (dBi) | echo shape hypothesis | acceptance |
+|---|---|---|---|---|
+| U7LT | 1 (capture-proven) | 3 / 3 (capture-proven) | builtin (capture-anchored) | fixture-level; live NOT RUN |
+| U7MP | 2 (eth0 uplink + eth1) — `if_table` row count is a hypothesis (see Ports) | 8 / 8 | flat `antenna_gain` (hypothesis) | fixture-level; live NOT RUN |
+| U7MSH | 1 | 3 / 4 | flat `antenna_gain` (hypothesis) | fixture-level; live NOT RUN |
+| U7LR | 1 | 3 / 3 | builtin (U7LT-analog) | fixture-level; live NOT RUN |
+
+Per-fact evidence:
+
+- **Ports** — oddparts/unifi-emu `catalog/model_profiles.json`
+  (controller-hardware-DB-derived) and the UniFi AC AP datasheet
+  (`https://dl.ubnt.com/datasheets/unifi/UniFi_AC_APs_DS.pdf`, model
+  comparison table) agree: Lite/LR/Mesh one GE, Mesh-Pro two. U7LT is
+  additionally capture-proven (base.cfg: one `switch.port.1` pair). The
+  U7LR port **media** is low-confidence (controller DB says 2.5GbE,
+  datasheet GE) but the count is unanimous and media is not a system_cfg
+  fact. The `if_table` **row shape** is a separate, unobserved fact:
+  when no `ethernet_table` is reported, `switch.port.N` pairs follow the
+  distinct `ethN` names in `if_table` (`ethPortNames`), not its
+  `num_port` counter — and the only live
+  6.8.2.15592 record of a two-port AP, the bench U7PG2 (two physical
+  ports per its `port_table`), reports ONE row, `{eth0, num_port 2}`,
+  with `has_eth1=false`. The U7MP fixture's two-row `eth0`+`eth1`
+  `if_table` is therefore a hypothesis; a live U7MP reporting the bench
+  shape renders one `switch.port` pair and no `eth1` rows (pinned by
+  `TestTier1BenchShapeIfTable`), which is the resolver's correct output
+  for that record. The acceptance template states the U7MP port
+  expectation as 1-or-2 for this reason.
+- **Antenna gains** — the controller's `deviceModels` registry
+  (community extraction of the controller's web-frontend JS, unversioned:
+  bmsimp/Unifi-API-Resources, "Unifi Device Models from Controller
+  JavaScript.json"), cross-validated on both anchors: registry U7PG2 3/3
+  = the bench record's `builtin_ant_gain` 3/3, registry U7LT 3/3 =
+  base.cfg `antenna.gain=3`. The rendered `radio.<n>.antenna.gain` row is
+  identical under either echo split, so the fixtures pin the output.
+- **Echo shape** — which split a live Tier-1 inform reports
+  (`builtin_antenna`+`builtin_ant_gain`, as the bench U7PG2 and the U7LT
+  fixture model it, vs flat `antenna_gain`) is unobserved and is not
+  tied to the physical antenna type; the fixture's flat split for
+  U7MP/U7MSH is a modeling choice with output-invariant effect.
+- **Caps words** — borrowed from the bench U7PG2 6.8.2.15592 live record
+  (no Tier-1 inform capture exists): they carry every official-push gate
+  bit (§2). The fixtures carry no txpower, nss or other radio bounds,
+  because no rendered row reads them; txpower-intent validation reads the
+  live record.
+
+Residuals specific to the matrix: the builtin-vs-flat echo split
+(hypothesis — output-invariant), the U7MP `if_table` row shape (the
+two-row eth0+eth1 fixture is a hypothesis; the bench two-port U7PG2
+reports one row — see Ports), and the U7MP/U7MSH `radio.outdoor` intent
+(`outdoorModeSupport: true` in the registry; the row stays the
+capture-pinned `disabled` until an outdoor intent is modeled). Live
+acceptance for all four models is template-only:
+`docs/WLAN-ACCEPTANCE-TIER1-6.8.2.15592.md` (no bench hardware exists).

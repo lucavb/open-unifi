@@ -30,41 +30,21 @@ import (
 // broken, not that the test should skip.
 const evidenceDir = "../../../docs/evidence/U7LT-6.8.2.15592"
 
-// officialPushRecord is a U7LT-shaped record for the official-push
-// goldens: radio names and antenna gain match the captured U7LT
+// officialPushRecord is the U7LT entry of the Tier-1 fixture table
+// (tier1_models_test.go), resolved by model ID rather than table
+// position: radio names and antenna gain match the captured U7LT
 // (wifi0/wifi1, gain 3 — base.cfg radio.1/2), one eth port, the bench
 // record's builtin-antenna echo shape, and the caps words borrowed from the bench U7PG2's 6.8.2.15592
-// record (the zz harness mirrors that live inform; no U7LT caps capture
-// exists — a documented fixture borrow,
-// docs/PROTOCOL-systemcfg-system.md). The borrowed words carry every
-// gate these rows need: fw_caps bit 4 (switch), wifi_caps bit 19 (mark),
-// wifi_caps2 bit 4 (acsdfs), wifi_caps bit 6 (bga_filter).
+// record. The per-model factory and its evidence citations live in
+// tier1_models_test.go; the goldens keep this named helper because their
+// comments cite the captured-U7LT choices throughout.
 func officialPushRecord() store.Device {
-	return store.Device{
-		MAC: "aabbccddeeff", Model: "U7LT", State: store.StateAdopted,
-		CfgVersion: "aaaa", AppliedCfg: "aaaa",
-		Extra: store.JSONMap{
-			"fw_caps": 3892247871.0, "fw2_caps": 1208549376.0,
-			"wifi_caps": 559857373.0, "wifi_caps2": 48.0,
-			"radio_table": []any{
-				map[string]any{"name": "wifi0", "radio": "ng", "channel": "0",
-					"tx_power_mode": "auto", "tx_power": "auto",
-					"builtin_antenna": true, "builtin_ant_gain": 3.0},
-				map[string]any{"name": "wifi1", "radio": "na", "channel": "0",
-					"tx_power_mode": "auto", "tx_power": "auto",
-					"builtin_antenna": true, "builtin_ant_gain": 3.0},
-			},
-			// if_table mirrors the bench 6.8.2 inform shape (no
-			// ethernet_table). The num_port value is deliberately the
-			// device-reported 2: ethPortNamesFromIfTable ignores it and
-			// counts distinct ethN names — the documented resolver for
-			// this firmware line — so this record renders one switch
-			// port, matching the captured 1-port U7LT.
-			"if_table": []any{
-				map[string]any{"name": "eth0", "num_port": 2.0},
-			},
-		},
+	for _, m := range tier1Models {
+		if m.model == "U7LT" {
+			return tier1Record(m)
+		}
 	}
+	panic("tier1Models has no U7LT entry")
 }
 
 // capsLessTier1Record is officialPushRecord stripped of every capability
@@ -445,7 +425,8 @@ func TestOfficialPushU7LTModelClassRows(t *testing.T) {
 
 // TestOfficialPushSwitchPortCount — the switch.port rows follow the eth
 // inventory (ethPortNames), not a model literal: a 2-port record renders
-// two port pairs. Only the port.1 pair is
+// two port pairs. This is the driver the U7MP entry of tier1Models
+// rides (tier1_models_test.go). Only the port.1 pair is
 // capture-evidenced (the vendored U7LT has one port); the port.2 rows
 // are driver behavior, so they assert against the render alone.
 func TestOfficialPushSwitchPortCount(t *testing.T) {
