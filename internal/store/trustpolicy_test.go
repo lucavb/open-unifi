@@ -24,6 +24,9 @@ func absorbFixture() Device {
 			// device-refreshable caps
 			"radio_table": []any{JSONMap{"name": "ra0"}},
 			"wifi_caps":   7,
+			"wifi_caps2":  48.0,
+			"fw_caps":     1024.0,
+			"fw3_caps":    206.0,
 			// admin-owned rows (incl. the per-device SSH password twin and
 			// the two last-controller-pushed password-hash caches)
 			"system_cfg_extra_lines":        []any{"set XMII=no"},
@@ -55,6 +58,9 @@ func absorbBody() map[string]any {
 		// exactly as decoding/json would leave them
 		"radio_table": []any{map[string]any{"name": "ra0", "channel": "36"}},
 		"wifi_caps":   9.0,
+		"wifi_caps2":  9.0,
+		"fw_caps":     9.0,
+		"fw3_caps":    9.0,
 		// forged device copies of every guarded class
 		"wlan_cfg_sha":                  "forged-sha",
 		"client_sessions":               "forged",
@@ -195,6 +201,11 @@ func TestAbsorbDeviceRefreshableClass(t *testing.T) {
 	}
 	if got, _ := rec.Extra["wifi_caps"].(float64); got != 9 {
 		t.Fatalf("device-refreshable wifi_caps not refreshed: %v", rec.Extra["wifi_caps"])
+	}
+	for _, k := range []string{"wifi_caps2", "fw_caps", "fw3_caps"} {
+		if got, _ := rec.Extra[k].(float64); got != 9 {
+			t.Fatalf("device-refreshable %s not refreshed: %v", k, rec.Extra[k])
+		}
 	}
 	// A sparse heartbeat omits the caps wholesale — both rows keep the
 	// record's exact previous values.
@@ -390,8 +401,8 @@ func TestTrustRegistrySnapshot(t *testing.T) {
 		"client_sessions", "client_disconnect_pending",
 	}
 	deviceRefreshable := []string{
-		"radio_table", "wifi_caps", "fw_caps", "if_table", "ethernet_table",
-		"uplink", "has_eth1",
+		"radio_table", "wifi_caps", "wifi_caps2", "fw_caps", "fw3_caps",
+		"if_table", "ethernet_table", "uplink", "has_eth1",
 	}
 	adminOwned := []string{
 		"system_cfg_extra_lines", "mgmt_dev",

@@ -6,9 +6,10 @@
 //	             deletes a body copy when absent (the wlan_cfg_* bookkeeping,
 //	             the client-session family);
 //	device-refreshable caps: only the device can supply them
-//	             (radio_table, wifi_caps, fw_caps, if_table,
-//	             ethernet_table, uplink, has_eth1) — a sparse heartbeat
-//	             keeps the record's last value, a full inform refreshes it;
+//	             (radio_table, wifi_caps, wifi_caps2, fw_caps, fw3_caps,
+//	             if_table, ethernet_table, uplink, has_eth1) — a sparse
+//	             heartbeat keeps the record's last value, a full inform
+//	             refreshes it;
 //	admin-owned rows: only an admin can set or change them — a device
 //	             body can neither write nor introduce them (the
 //	             system_cfg/site-fact rows, the armed lifecycle rows, the
@@ -123,12 +124,15 @@ var controllerOwnedKeys = []string{
 // the device can supply. Record absorption keeps the record's value when a
 // body omits the key (a sparse heartbeat must not wipe the radio_table) and
 // takes the body's value when present (prev-owns would pin device-side
-// channel reselection forever). Package-private by design (the sealed
-// surface: Absorb is the only reader); nothing outside this file may copy
-// it.
+// channel reselection forever). Every caps word the system_cfg renderer
+// reads a capability bit from belongs here (wifi_caps, wifi_caps2, fw_caps,
+// fw3_caps): an unregistered word would vanish from the record on a sparse
+// body and silently strip its cap-gated rows from the next render until a
+// full inform restores it. Package-private by design (the sealed surface:
+// Absorb is the only reader); nothing outside this file may copy it.
 var deviceRefreshableKeys = []string{
-	"radio_table", "wifi_caps", "fw_caps", "if_table", "ethernet_table",
-	"uplink", "has_eth1",
+	"radio_table", "wifi_caps", "wifi_caps2", "fw_caps", "fw3_caps",
+	"if_table", "ethernet_table", "uplink", "has_eth1",
 }
 
 // adminOwnedKeys is the admin-owned rows class: a device body can neither

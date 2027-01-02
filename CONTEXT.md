@@ -94,7 +94,8 @@ factory-reset sweep lifecycle differ.
 _Avoid_: protected fields.
 
 **Device-refreshable caps**: record fields only the device can supply
-(radio_table, wifi_caps, fw_caps, if_table, ethernet_table, uplink) —
+(radio_table, wifi_caps, wifi_caps2, fw_caps, fw3_caps, if_table,
+ethernet_table, uplink, has_eth1) —
 preserved across sparse heartbeats, refreshable by a full inform.
 _Avoid_: device attributes.
 
