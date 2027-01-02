@@ -279,6 +279,7 @@ Per-device SSH-password changes are bench/live-round owed, not live-proven.
 - `docs/PROTOCOL-mgmt.md` — response envelope, `mgmt_cfg`/`system_cfg`/`blocked_sta` builders, full response catalog.
 - `docs/PROTOCOL-discovery.md` — UDP/10001 packet + TLV tables.
 - `docs/PROTOCOL-systemcfg-wireless.md` — `radio.*`/`aaa.*`/`wireless.*` schema, VLAN/bridge wiring, `users.1` password format.
+- `docs/PROTOCOL-systemcfg-system.md` — the model-/system-class section inventory of the 2026-12-30 official-push closure (mark/qos/macacl/resolv/iptables family/switch/acsdfs), cap-bit gates, deltas reconciliation, residuals.
 - `docs/evidence/` — vendored external reference captures, byte-exact with provenance (blob SHAs, source commit, license) in each directory's README.
 
 Note on provenance: the protocol docs occasionally cite `decomp/…` source names

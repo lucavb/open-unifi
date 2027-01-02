@@ -144,6 +144,19 @@ func (rd *render) emitWirelessCfg(b *strings.Builder, plan wireless.Provisioning
 		line(prefix+"txpower_mode", wireless.JSONStr(r.Raw, "tx_power_mode", "auto"))
 		line(prefix+"txpower", intentOr(intent[r.Name].Txpower, wireless.JSONStr(r.Raw, "tx_power", "auto")))
 		line(prefix+"hard_noisefloor.status", "disabled")
+		// acsdfs: automatic-channel-selection DFS allowance. Official push
+		// shape (vendored U7LT capture at this firmware line, base.cfg:35):
+		// na radio only, between the antenna family and the per-vap status
+		// rows; ng radios carry no row. Gated on the wifi_caps2 bit 4
+		// capability. The VALUE is the controller's per-radio DFS setting
+		// (radio_ai `na` dfs_enabled — rust-apctl wlan.rs:341,438); no such
+		// knob is modeled here and the capture value is `disabled`, so the
+		// value is capture-pinned. The band gate is a one-capture
+		// hypothesis (documented residual,
+		// docs/PROTOCOL-systemcfg-system.md).
+		if r.Band == "na" && hasCap(d.Extra, "wifi_caps2", 0x10) {
+			line(prefix+"acsdfs", "disabled")
+		}
 		// per-vap devname/status rows (int offsets 1141-1432): emitted for
 		// EVERY vap walking this radio — plain `radio.<n>` prefix for
 		// vapIdxOnRadio 0, `radio.<n>.virtual.<vapIdxOnRadio>` for the
@@ -159,6 +172,17 @@ func (rd *render) emitWirelessCfg(b *strings.Builder, plan wireless.Provisioning
 			}
 			line(p+"devname", "ath"+strconv.Itoa(v.AthN))
 			line(p+"status", "enabled")
+			if vIdx > 0 {
+				// virtual companions carry a mode row too (official push;
+				// the first-on-radio vap takes its mode from the radio's
+				// own radio.<n>.mode=master above, so no companion row —
+				// rust-apctl wlan.rs:486-495). deltas.json radio:6 is
+				// consistent with this shape — one added both-band
+				// network on a site that already has one adds 3 rows per
+				// radio, not 2 — and pins the row's presence; the value
+				// is rust-apctl's.
+				line(p+"mode", "master")
+			}
 			vIdx++
 		}
 	}
@@ -168,13 +192,14 @@ func (rd *render) emitWirelessCfg(b *strings.Builder, plan wireless.Provisioning
 	// (Device.hasWifiCapability(int) javap: (wifi_caps & mask) == mask —
 	// NOT fw_caps; X.getInt default 0 when the field is absent, so an
 	// unreported wifi_caps means every capability is_UNSUPPORTED). FID-15.
-	wifiCapsKnown, wifiCaps := wireless.NumFromExtra(d.Extra, "wifi_caps")
-	openHostapd := wifiCapsKnown && wifiCaps&0x2000 != 0 // supportOpenHostapd() = bit 0x2000 (Device §7696-7704)
-	bgaFilterCap := wifiCapsKnown && wifiCaps&0x40 != 0  // hasWifiCapability(64) (FID-51)
+	openHostapd := hasCap(d.Extra, "wifi_caps", 0x2000)  // supportOpenHostapd() = bit 0x2000 (Device §7696-7704)
+	bgaFilterCap := hasCap(d.Extra, "wifi_caps", 0x40)   // hasWifiCapability(64) (FID-51)
 	dasCap := supportsDasDad(d)                          // dasCap: hasCapability(0x100000) — the DAS/DAD device gate (int 1500-1539)
+	mcastInspectCap := hasCap(d.Extra, "fw3_caps", 0x80) // MulticastInspect = fw3_caps bit 7
 	for n, v := range vaps {                             // 0-based over emissions → row index n+1
+		ngBand := radios[v.RadioN-1].Band == "ng"
 		rd.emitAaaRows(b, n+1, v, openHostapd, dasCap)
-		rd.emitWirelessRows(b, n+1, v, bgaFilterCap)
+		rd.emitWirelessRows(b, n+1, v, bgaFilterCap, mcastInspectCap, ngBand)
 	}
 
 	// VLAN wiring (doc §6): tag table, bridges, netconf, dhcpc — each with
@@ -187,6 +212,17 @@ func boolStr(v bool) string {
 		return "enabled"
 	}
 	return "disabled"
+}
+
+// hasCap reports whether the record's caps word carries the mask
+// (Device.hasCapability javap: `(caps & mask) == mask`, X.getInt default 0
+// when the field is absent — an unreported word means every capability is
+// unsupported, FID-15). The caps words are device-refreshable inform
+// fields (store deviceRefreshableKeys): the row gates below are
+// record-driven, never model literals.
+func hasCap(extra store.JSONMap, key string, mask int64) bool {
+	known, v := wireless.NumFromExtra(extra, key)
+	return known && v&mask == mask
 }
 
 // intentOr returns the admin intent value when set, else the device's
@@ -534,7 +570,7 @@ func aaaBridge(v wireless.VapPlan) string {
 
 // emitWirelessRows writes the wireless.<n> block per doc §5 (worked-example
 // key order; security is LITERAL none, authmode 0 only for open).
-func (rd *render) emitWirelessRows(b *strings.Builder, n int, v wireless.VapPlan, bgaFilterCap bool) {
+func (rd *render) emitWirelessRows(b *strings.Builder, n int, v wireless.VapPlan, bgaFilterCap, mcastInspectCap, ngBand bool) {
 	p := fmt.Sprintf("wireless.%d.", n)
 	prefix := rd.lineWriter(b, "wireless-rows")
 	line := func(k, vv string) { prefix(p+k, vv) }
@@ -568,6 +604,16 @@ func (rd *render) emitWirelessRows(b *strings.Builder, n int, v wireless.VapPlan
 	line("usage", "user")
 	line("wds", "disabled")
 	line("mcast.enhance", "0")
+	// multicast.inspect: written for EVERY vap, value from the device's
+	// fw3_caps bit 7 capability (MulticastInspect — rust-apctl
+	// wlan.rs:876); emission itself is unconditional, unlike bga_filter
+	// below. A raw-bool row: `true`/`false`, never enabled/disabled —
+	// rust-apctl passes the bare capability bit (no `on_off` wrapper,
+	// which its wds/uapsd/no2ghz_oui rows use), and go-unifi's U7LT
+	// profile render (render.go:481) spells the row `false`. The vendored
+	// capture carries no network-class values (deltas.json counts only),
+	// so these two renderers, not the capture, are the value authority.
+	line("multicast.inspect", strconv.FormatBool(mcastInspectCap))
 	line("autowds", "disabled")
 	line("vport", "disabled")
 	line("vwire", "disabled")
@@ -585,6 +631,31 @@ func (rd *render) emitWirelessRows(b *strings.Builder, n int, v wireless.VapPlan
 		line("bga_filter", "enabled")
 	}
 	line("dtim_period", "3")
+	// ng minimum-rate rows. The jar makes these conditional
+	// (docs/PROTOCOL-systemcfg-wireless.md §5 follow-ups:
+	// minrate_<band>_enabled off → skipped) — but the official
+	// controller's WLAN docs carry the 2.4 GHz rate control ON by default
+	// (1000 kbps, CCK rates allowed), so every official push at this
+	// firmware line emits them. Placement (ng vap only) and values:
+	// go-unifi's U7LT profile vap.json — in the upstream directory that
+	// holds the byte-identical base.cfg/classes.txt/deltas.json vendored
+	// here — lists exactly these four keys under 2g.wireless and none
+	// under 5g.wireless, with minrate_cck_rates.status=true; rust-apctl
+	// wlan.rs:827-833, 912-932 agrees. The vendored deltas.json total
+	// (wireless:66) is merely CONSISTENT with that placement — a per-section
+	// total cannot localize rows to a vap. minrate_cck_rates.status is a
+	// raw-bool row (`true`), unlike the `.status` rows spelled
+	// enabled/disabled above.
+	// No rate knobs are modeled here, so the product-default shape is the
+	// only one rendered; when per-WLAN rate knobs are modeled these become
+	// intent-driven and a disabled rate control must SKIP the rows, not
+	// zero them (recorded follow-up, docs/PROTOCOL-systemcfg-system.md).
+	if ngBand {
+		line("minrate_data", "1000")
+		line("beacon_rate", "1000")
+		line("mgmt_rate", "1000")
+		line("minrate_cck_rates.status", "true")
+	}
 }
 
 // emitVlanBlocks writes `# vlan`, `# bridge`, `# netconf` and `# dhcpc`
@@ -774,6 +845,10 @@ func (rd *render) emitNetconfSection(b *strings.Builder, d store.Device, vids []
 	}
 }
 
+// maxEthPorts bounds the port inventory taken from either device-reported
+// table.
+const maxEthPorts = 64
+
 // ethPortNames derives the physical eth port names from the record's inform
 // passthrough: sum of ethernet_table num_port values (per the vlan writer's
 // port count), entries without num_port count as one each. When ethernet_table
@@ -797,14 +872,13 @@ func ethPortNames(d store.Device) (ports []string, known bool) {
 // (an entry without num_port counts as one port). Both counts are clamped:
 // num_port is device-reported, so it must not drive an unbounded allocation.
 // Per entry, n is capped at 8 (real APs carry 1-2 ports); the aggregate total
-// is capped at 64.
+// is capped at maxEthPorts.
 func ethPortNamesFromEthernetTable(d store.Device) ([]string, bool) {
 	rawList, ok := d.Extra["ethernet_table"].([]any)
 	if !ok {
 		return nil, false
 	}
 	const maxPerEntry = 8
-	const maxTotal = 64
 	total := 0
 	sawEntries := false
 	for _, item := range rawList {
@@ -825,8 +899,8 @@ func ethPortNamesFromEthernetTable(d store.Device) ([]string, bool) {
 	if !sawEntries || total <= 0 {
 		return nil, false
 	}
-	if total > maxTotal {
-		total = maxTotal
+	if total > maxEthPorts {
+		total = maxEthPorts
 	}
 	out := make([]string, 0, total)
 	for i := 0; i < total; i++ {
@@ -866,6 +940,9 @@ func ethPortNamesFromIfTable(d store.Device) ([]string, bool) {
 		out = append(out, name)
 	}
 	sort.Strings(out)
+	if len(out) > maxEthPorts {
+		out = out[:maxEthPorts]
+	}
 	return out, true
 }
 

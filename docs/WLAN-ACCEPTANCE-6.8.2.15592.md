@@ -1766,11 +1766,61 @@ emits `sshd.auth.passwd=enabled` unconditionally), not merely fail-closed
 + gated. See §13.2/§13.3 for the removed-knob text and the remaining
 `config.system_cfg` passthrough exposure.
 
+## Official push closure — bench re-provision obligation (2026-12-30)
+
+The 2026-12-30 official-push closure
+(docs/PROTOCOL-systemcfg-system.md; evidence
+docs/evidence/U7LT-6.8.2.15592/) adds rows to EVERY full-provisioning push
+the bench U7PG2 (fw 6.8.2.15592) receives: the model-class sections
+(`# mark`, `# qos`, `# mac acl`, `# resolv`, the iptables family,
+`# switch`, `ebtables.add_vlan.status`) and the wireless-compound rows
+(`radio.N.acsdfs`, `radio.N.virtual.M.mode`,
+`wireless.<n>.multicast.inspect`, the ng minrate defaults). The vendored
+official-controller capture at this firmware line is the factory-baseline
+authority for these rows; the LIVE half of the contract — a device apply
+observed on this bench — is OPEN and owed before any of the rows are
+treated as trusted (same standard as the sshd.auth.key rows, §13):
+
+- deploying a controller with these rows does not push them by itself
+  (WLAN drift detection covers the WLAN list only): they arrive with the
+  next full provisioning, whatever triggers it (an effective admin save or
+  a blocked-client change included). Trigger it deliberately, with SSH
+  access to the AP at hand;
+- the device's NEXT full provisioning is a one-time re-provision (the new
+  rows diff the applied baseline). Harness state until it is observed and
+  the baselines re-seeded: the factory-baseline zz minimal-diff gates
+  classify the new prefixes as intended-managed drift, while the
+  control, channel-intent and live zero-drift zz gates FAIL on them — re-seed
+  `render-fixed-sys.txt` / `live-applied-sys.txt` from the observed
+  re-provision;
+- observe the apply (cfgversion echo) and that no unmanaged plugin
+  restarts — in particular the net plugin (netconf is untouched by the
+  closure) and the wireless plugin (the compound gains rows on every
+  vap). The newly managed `resolv` and `switch` plugins are EXPECTED to
+  restart on this push; check what that restart does:
+  - **DNS**: `resolv.status=enabled` with both nameserver slots disabled
+    is a new plugin tree — confirm `/etc/resolv.conf` and that the AP
+    still resolves the controller hostname (`http://unifi:8080/inform`;
+    in the factory state this bench reported `Status: Unable to resolve
+    (http://unifi:8080/inform)`, §2026-09-18 F-row live round) and
+    `0.ubnt.pool.ntp.org`;
+  - **second port**: `switch.status=disabled` with one `switch.port.1`
+    pair is pushed to this two-port device — confirm the secondary port
+    still passes traffic;
+- confirm the 2.4 GHz vap is `RUN`, a client associates, and note the
+  observed beacon rate (`pureg=1` with the 1000-kbps CCK minrate rows is
+  untested). If it fails, the fallback to try is `pureg=0` on ng vaps
+  (docs/PROTOCOL-systemcfg-system.md §5 residual 4);
+- block a client, run a full provisioning, and confirm it stays blocked,
+  also after a reboot (the push carries `macacl.status=disabled`);
+- record the observed apply here and flip this section to PROVEN.
+
 ## Release gate summary
 
 | Gate | Result |
 | --- | --- |
-| All A–F required rows are `PROVEN` on firmware 6.8.2.15592 | `MET` — all twelve rows read `PROVEN` as of the 2026-09-20 tagged-VLAN round; sign-off pending (next row) |
+| All A–F required rows are `PROVEN` on firmware 6.8.2.15592 | `MET` — all twelve rows read `PROVEN` as of the 2026-09-20 tagged-VLAN round; sign-off pending (next row). That evidence predates the official-push closure and was taken on a render the controller no longer emits (see the closure row below) |
+| Official-push closure applied and observed on the bench U7PG2 (§Official push closure) | `OPEN` — every closure row is untrusted live until the one-time re-provision is recorded |
 | Every `PROVEN` row has the exact evidence fields and review sign-off | `OPEN` |
 | Any `FAILED`, `BLOCKED`, or `NOT RUN` row has a documented disposition | `OPEN` |
 | `C3` bridge-apply disposition is reviewed (now `PROVEN` live — §C3 row; the §Bridge-apply verdict's withholding is retired) | `OPEN` |

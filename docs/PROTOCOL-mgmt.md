@@ -199,6 +199,15 @@ head order verified at javap int.txt:17208-17221 — the unifi writer
 guest/hotspot sections courted off and always-stage — the second (empty) config
 pushed during two-phase adoption and UDM/Element full-write.
 
+Note (2026-12-30 official-push closure): the 6.8.x official controller push
+carries sections this jar list does not cover at row level (`# mark`,
+`# mac acl`, `# switch`, the iptables family's disabled shapes, and rows the
+unrecovered step-7/9 writers would emit). Those rows are implemented and
+documented against the vendored official-push capture instead — see
+`docs/PROTOCOL-systemcfg-system.md` and
+`docs/PROTOCOL-systemcfg-wireless.md` §14; this §3 remains the authority for
+the sections it fully describes.
+
 ## 4. `blocked_sta`
 
 `nullsuper.\u00d8o0000(Device)` → `bean.\u00d200000(Device)`; for AP beans,

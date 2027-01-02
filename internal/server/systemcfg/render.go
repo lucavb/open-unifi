@@ -108,7 +108,9 @@ func (rd *render) lineWriter(b *strings.Builder, where string) func(k, v string)
 //
 // Wireless/aaa and vlan/bridge/netconf coverage lives in
 // docs/PROTOCOL-systemcfg-wireless.md and the wireless renderer;
-// qos/bandsteering and snmp remain uncited and must NOT be invented here.
+// bandsteering and snmp remain uncited and must NOT be invented here.
+// The capture-owned model-class sections (step 4a) are not invented: each
+// row is pinned to docs/evidence/U7LT-6.8.2.15592.
 func Render(d store.Device, facts SiteFacts) (Result, error) {
 	return RenderWithPlan(d, facts, wireless.PlanProvisioning(d, facts.WLANs))
 }
@@ -233,6 +235,54 @@ func RenderWithPlan(d store.Device, facts SiteFacts, plan wireless.ProvisioningP
 	// per PROTOCOL-mgmt.md §3 puts this before the sshd/syslog ones.
 	rd.emitWirelessCfg(&b, plan, d)
 
+	// 4a. Official-push model-class sections. The decompiled jar has
+	//     writers for some of these whose row-level shapes are not
+	//     recovered (§3 step 7's plan-driven qos, step 9's
+	//     resolv/iptables), and none at all for others (mark, mac acl,
+	//     switch — no such sections in PROTOCOL-mgmt.md §3). The authority
+	//     for these rows is the official 6.8.x controller push at exactly
+	//     this firmware line, as recorded in the vendored U7LT capture
+	//     (docs/evidence/U7LT-6.8.2.15592/base.cfg), not the jar.
+	//     Per-section row order is the capture's; whole-document section
+	//     order stays the live-proven one (recorded residual,
+	//     docs/PROTOCOL-systemcfg-system.md). Full inventory + gates +
+	//     follow-ups: docs/PROTOCOL-systemcfg-system.md.
+
+	// # mark — packet-mark metadata the firewall ruleset consumes.
+	// Gated on the device's wifi_caps bit 19 (hasWifiCapability(0x80000),
+	// the Marks capability). The bench U7PG2 reports the bit; the U7LT
+	// capture carries the mark rows but no caps words. base.cfg:46-57.
+	if hasCap(d.Extra, "wifi_caps", 0x80000) {
+		b.WriteString("# mark\n")
+		line("mark.1.name", "guest")
+		line("mark.1.bits", "2")
+		line("mark.1.shift", "30")
+		line("mark.1.location", "skb")
+		line("mark.2.name", "vapid")
+		line("mark.2.bits", "5")
+		line("mark.2.shift", "11")
+		line("mark.2.location", "ubnt")
+		line("mark.3.name", "associd")
+		line("mark.3.bits", "11")
+		line("mark.3.shift", "0")
+		line("mark.3.location", "ubnt")
+	}
+
+	// # qos — the official controller enables per-usergroup rate limits
+	// only when a usergroup carries them; none are modeled here, so the
+	// no-limits shape is the only one rendered. base.cfg:58.
+	b.WriteString("# qos\n")
+	line("qos.status", "disabled")
+
+	// # mac acl — per-VAP MAC filtering and lock-to-AP enforcement. This
+	// controller delivers blocked clients on the mgmt_cfg blocked_sta
+	// wire (adoption/blockedsta.go), not through system_cfg macacl rows,
+	// and no per-VAP MAC filter lists are modeled, so the zero-blocks
+	// shape is the only one rendered. The capture shows that zero-block
+	// shape (base.cfg:71).
+	b.WriteString("# mac acl\n")
+	line("macacl.status", "disabled")
+
 	// 4b. Factory-baseline echo sections. Applying system_cfg replaces the
 	// full config, and fast-apply restarts a plugin whenever its parsed
 	// section changes—including when rows are deleted. Echo unmanaged
@@ -304,6 +354,21 @@ func RenderWithPlan(d store.Device, facts SiteFacts, plan wireless.ProvisioningP
 	line("route.1.ip", "224.0.0.0")
 	line("route.1.netmask", "3")
 
+	// # resolv — resolver section the official push carries directly
+	// after route (base.cfg:75-78: route.status at 75, the resolv rows at
+	// 76-78). The controller-driven rows this site model does not carry —
+	// resolv.host.<n>.name (the device name), resolv.nameserver.<n>.ip,
+	// resolv.search — are not classified by the capture (classes.txt
+	// lists only resolv.status and resolv.nameserver.N.status, both
+	// model-class); their shape comes from rust-apctl system.rs:381-393
+	// and is a recorded residual (docs/PROTOCOL-systemcfg-system.md §5).
+	// The model-class shape is status=enabled plus two disabled
+	// nameserver slots.
+	b.WriteString("# resolv\n")
+	line("resolv.status", "enabled")
+	line("resolv.nameserver.1.status", "disabled")
+	line("resolv.nameserver.2.status", "disabled")
+
 	b.WriteString("# ntpclient\n")
 	line("ntpclient.status", "enabled")
 	line("ntpclient.1.status", "enabled")
@@ -322,6 +387,11 @@ func RenderWithPlan(d store.Device, facts SiteFacts, plan wireless.ProvisioningP
 	// dropping provisioned WLAN rows. The real controller emits no such row.
 	b.WriteString("# ebtables\n")
 	line("ebtables.status", "enabled")
+	// ebtables.add_vlan.status — official-push row between the status and
+	// the rule rows (base.cfg:79-80, rust-apctl net.rs:210-218): the
+	// official controller disables the add-VLAN ebtables path for APs.
+	// Value capture-pinned.
+	line("ebtables.add_vlan.status", "disabled")
 	line("ebtables.1.cmd", "-t broute -A BROUTING -p 0x888e -i ath0 -j DROP")
 	line("mgmt.discovery.status", "enabled")
 	line("mgmt.flavor", "ace")
@@ -329,10 +399,56 @@ func RenderWithPlan(d store.Device, facts SiteFacts, plan wireless.ProvisioningP
 	line("dhcpd.1.status", "disabled")
 	line("httpd.status", "disabled")
 
-	// Do not add unowned sections unless the factory baseline and apply
-	// behavior are validated. In particular, configured sshd.auth.key rows
-	// are firmware-derived but still require a device-validated apply
-	// (WLAN-ACCEPTANCE-6.8.2.15592.md §13).
+	// Official-push filtering-subsystem sections (base.cfg:81-85): all
+	// five disabled for APs. ip6tables rides the iptables section header;
+	// redirector/ipset/dnsmasq get their own. The jar has a mark-based
+	// iptables writer (§3 step 9) whose shape was never recovered;
+	// redirector/ipset/dnsmasq have no jar writer at all — the capture
+	// owns the zero-state shapes.
+	b.WriteString("# iptables\n")
+	line("iptables.status", "disabled")
+	line("ip6tables.status", "disabled")
+	b.WriteString("# redirector\n")
+	line("redirector.status", "disabled")
+	b.WriteString("# ipset\n")
+	line("ipset.status", "disabled")
+	b.WriteString("# dnsmasq\n")
+	line("dnsmasq.status", "disabled")
+
+	// # switch — the AP-class switch block (base.cfg:86-91). The hardware
+	// switch exists (device reports fw_caps bit 4, the Switch capability)
+	// but nothing about it is managed: status/vlan/jumboframes/dot1x stay
+	// at the capture-pinned disabled values, and each resolved eth
+	// interface gets its default name and opmode (overrides are a USW-lane concern; no
+	// port_overrides are modeled). Port inventory follows the same eth
+	// resolver as connectivity.uplink_eth above (ethernet_table → if_table
+	// → uplink → "eth0"); the captured 1-port U7LT carries exactly one
+	// switch.port.1 pair. Absent capability → no section at all (gate bit
+	// per rust-apctl's cap table).
+	if hasCap(d.Extra, "fw_caps", 0x10) {
+		b.WriteString("# switch\n")
+		line("switch.status", "disabled")
+		line("switch.vlan.status", "disabled")
+		line("switch.jumboframes", "disabled")
+		line("switch.dot1x.status", "disabled")
+		for i := range ethIfaces {
+			n := i + 1
+			line(fmt.Sprintf("switch.port.%d.name", n), fmt.Sprintf("Port %d", n))
+			line(fmt.Sprintf("switch.port.%d.opmode", n), "switch")
+		}
+	}
+
+	// Do not add further unowned sections. The rows above are owned with
+	// evidence: jar-derived rows carry packet citations, and the 4a /
+	// iptables-family / switch sections are proven by the vendored
+	// official-push capture (docs/evidence/U7LT-6.8.2.15592), which
+	// satisfies the factory-baseline half of their contract. The
+	// live-apply half for every 4a / iptables-family / switch row remains
+	// an open obligation on the bench U7PG2
+	// (WLAN-ACCEPTANCE-6.8.2.15592.md §official-push closure).
+	// Configured sshd.auth.key rows are firmware-derived but still
+	// require a device-validated apply (WLAN-ACCEPTANCE-6.8.2.15592.md
+	// §13).
 
 	// 5. The admin "config.system_cfg.<idx>" passthrough lines
 	//    (config_String.java §appendix: raw pre-formatted lines). FID-62:
@@ -467,8 +583,7 @@ func (rd *render) usersPasswordHash(d store.Device) (string, error) {
 // fw_caps SHA-512 bit (0x0400); a record that does not report the field
 // evaluates to capability 0 (jar X.getInt default) → the $1$ branch.
 func supportsSha512Password(d store.Device) bool {
-	ok, caps := wireless.NumFromExtra(d.Extra, "fw_caps")
-	return ok && caps&0x400 == 0x400
+	return hasCap(d.Extra, "fw_caps", 0x400)
 }
 
 // supportsDasDad mirrors the DAS/DAD gate's device capability arm:
@@ -477,6 +592,5 @@ func supportsSha512Password(d store.Device) bool {
 // above). A record that does not report fw_caps evaluates to
 // capability 0: the jar then skips every das/dad row, silently.
 func supportsDasDad(d store.Device) bool {
-	ok, caps := wireless.NumFromExtra(d.Extra, "fw_caps")
-	return ok && caps&0x100000 == 0x100000
+	return hasCap(d.Extra, "fw_caps", 0x100000)
 }

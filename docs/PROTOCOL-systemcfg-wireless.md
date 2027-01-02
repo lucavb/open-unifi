@@ -694,6 +694,7 @@ wireless.1.pureg=1
 wireless.1.usage=user
 wireless.1.wds=disabled
 wireless.1.mcast.enhance=0
+wireless.1.multicast.inspect=false                 (official-push closure row, §14; raw bool = fw3_caps bit 7)
 wireless.1.autowds=disabled
 wireless.1.vport=disabled
 wireless.1.vwire=disabled
@@ -702,10 +703,16 @@ wireless.1.no2ghz_oui=disabled
 wireless.1.element_adopt=disabled
 wireless.1.mcastrate=auto
 wireless.1.dtim_period=3
+wireless.1.minrate_data=1000                     (official-push closure rows, §14; the 2.4 GHz
+wireless.1.beacon_rate=1000                       rate-control product default — official WLAN docs
+wireless.1.mgmt_rate=1000                         carry minrate_ng enabled by default, so the official
+wireless.1.minrate_cck_rates.status=true         push always emits these on ng vaps)
 
 # vap corp on na → wireless.2 / aaa.2 / ath1: identical row set with
-#   aaa.2.devname=ath1 (same br.devname=br0.42), wireless.2.devname=ath1, parent=rai0;
+#   aaa.2.devname=ath1 (same br.devname=br0.42), wireless.2.devname=ath1, parent=rai0,
+#   wireless.2.multicast.inspect=false (§14);
 #   the site WLAN's _id is the SAME on both rows (band instantiation duplicates the conf).
+#   No minrate rows on this vap: the 2.4 GHz rate-control rows are ng-only (§14).
 # (No `radio.<n>.virtual.*` lines here because vapIdxOnRadio == 0 on each radio —
 #  the companions are plain `radio.<n4>.devname/.status` for the first vap,
 #  see §3 note at int.txt:6124-6204.)
@@ -1119,7 +1126,7 @@ String.txt:1851-1930, int.txt:16600-16630). Remaining accepted deviations:
 
 | deviation | real builder | ours | rationale |
 |---|---|---|---|
-| `system.timezone`/`locale.timezone` | both rows skipped when the site locale is absent | always emitted with the default tz | parse() tolerates both shapes; real site configs carry a locale; not a mcad gate key |
+| `system.timezone`/`locale.timezone` | both rows skipped when the site locale is absent | never emitted (the site carries no locale) | matches the real builder for a locale-less site and the factory baseline, which has no system rows |
 | `bridge.status` | `disabled` when the bridge list is empty | always `enabled` | we always emit at least br0, so the real writer would emit enabled too |
 | `radio.<n>.mode` | `managed` iff `create_vport`, else `master` | literal `master` | AP VAPs are masters in every default site shape |
 | `aaa.<n>.verbose` | `4` when debug logging, else `2` | literal `2` | matches the non-debug default |
@@ -1286,6 +1293,61 @@ NOT inform-observable (the vap_table/echo reports carry no sshd keys), so
 the cfgversion echo after a full provisioning is the ONLY delivery
 confirmation a bench round can observe; the rows' persistence surfaces at
 the next boot rebuild.
+
+## 14. Addendum — official-push closure rows in the wireless compound (2026-12-30)
+
+Four row families in this compound come from the OFFICIAL 6.8.x controller
+push, not from the classic jar builder this document decompiles — the jar
+never writes them, so they have no `[n..n+1]` offsets above. Their evidence
+is the vendored UAP-AC-Lite official-controller capture at this exact
+firmware line (`docs/evidence/U7LT-6.8.2.15592/` — `base.cfg` for the row
+set and `deltas.json` for the per-network counts), cross-referenced with
+rust-apctl's byte-verified official push model (`wlan.rs`). The system- and
+model-class sections of the same closure (mark/qos/macacl/resolv/
+iptables-family/switch) are documented in
+`docs/PROTOCOL-systemcfg-system.md`.
+
+- `radio.<n>.acsdfs=disabled` — na radios only, between the antenna family
+  and the per-vap rows (`base.cfg:35`); gated on `wifi_caps2` bit 4. The
+  value is the controller's per-radio DFS allowance (not modeled; the
+  capture pins `disabled`). The ng-radio absence is a one-capture
+  hypothesis — see PROTOCOL-systemcfg-system.md §residuals.
+- `radio.<n>.virtual.<m>.mode=master` — virtual companions carry a mode
+  row; the first vap on a radio does not (its mode is the radio's own
+  `radio.<n>.mode` above). Shape and value from rust-apctl
+  (`wlan.rs:486-495`); `deltas.json` radio:6 is consistent with it — one
+  added both-band network on a site that already has one adds 3 radio rows
+  per radio, not 2 — and pins the row's presence.
+- `wireless.<n>.multicast.inspect=true|false` — written for EVERY
+  vap; only the VALUE is capability-driven (`fw3_caps` bit 7). A raw-bool
+  row: never `enabled`/`disabled` (the spelling of the `wds`/`uapsd`/
+  `no2ghz_oui` rows). Emission is unconditional. Value evidence: rust-apctl
+  `wlan.rs:876` passes the bare capability bit (no `on_off` wrapper), and
+  go-unifi's U7LT profile render (`inform/profile/render.go:481`) spells
+  the row `false`. The vendored capture carries no network-class values
+  (`deltas.json` wireless:66 is consistent with the per-vap row but cannot
+  localize it), so the two renderers are the value authority.
+- `wireless.<n>.minrate_data/beacon_rate/mgmt_rate/minrate_cck_rates.status`
+  — ng vaps only. The jar SKIPS these when `minrate_ng_enabled` is off
+  (§5 follow-ups), but the official controller's WLAN docs carry the 2.4
+  GHz rate control ON by default (1000 kbps, CCK allowed), so every
+  official push emits them. Placement and values: go-unifi's U7LT profile
+  `vap.json` (`inform/profile/models/U7LT/`, the upstream directory
+  holding the byte-identical base.cfg/classes.txt/deltas.json vendored
+  here) lists exactly these four keys under `2g.wireless` with
+  `minrate_cck_rates.status=true`, and none under `5g.wireless`;
+  rust-apctl `wlan.rs:827-833, 912-932` agrees. `deltas.json` wireless:66
+  is merely consistent with that placement (a per-section total cannot
+  attribute rows to a vap). `minrate_cck_rates.status` is a raw-bool row
+  (`true`, as the §5 jar listing also shows), unlike the
+  `enabled`/`disabled` `.status` rows. No rate knobs are modeled here; a
+  modeled rate control that is DISABLED must skip the rows, not zero them
+  (recorded follow-up, PROTOCOL-systemcfg-system.md §residuals).
+
+Every row above is new drift vs both the factory baseline and the applied
+baseline until the bench U7PG2 takes its one-time re-provision — the
+recorded live-apply obligation (WLAN-ACCEPTANCE-6.8.2.15592.md §official
+push closure).
 
 (End; see PROTOCOL-mgmt.md §3 for the surrounding `system_cfg` order and §6/§7 of
 PROTOCOL-mgmt.md for how system_cfg reaches the device.)

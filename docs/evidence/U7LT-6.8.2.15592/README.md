@@ -34,14 +34,13 @@ the same firmware line open-unifi's bench U7PG2 runs:
 ## Why it is vendored
 
 It is the factory-baseline evidence for the qca956x push-completeness lane.
-The official push carries model-class rows open-unifi's renderer does not
-emit — `mark.1-3`, `qos.status`, `macacl.status`, `resolv.*`,
+It is the evidence for these model-class rows, which open-unifi's renderer
+emits: `mark.1-3`, `qos.status`, `macacl.status`, `resolv.*`,
 `iptables/ip6tables/redirector/ipset/dnsmasq.status`,
 `ebtables.add_vlan.status`, the `switch.*` block, and `radio.N.acsdfs` on
-the na radio — which satisfies the factory-baseline half of render.go's "no
-unowned sections unless the factory baseline and apply behavior are
-validated" contract. The live-apply half (on the bench U7PG2) is owed once
-the rows are rendered.
+the na radio. It satisfies the factory-baseline half of the renderer's
+contract for them. The live-apply half (on the bench U7PG2) is an open
+obligation recorded in `docs/WLAN-ACCEPTANCE-6.8.2.15592.md`.
 
 ## Reading caveats
 

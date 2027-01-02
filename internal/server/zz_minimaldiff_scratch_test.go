@@ -25,10 +25,14 @@ package server
 //	permitted diffs (intended-managed sections):
 //	  unifi.* (new)  users.* (ubnt/nobody vs ui/ubnt)  sshd.* (new)
 //	  radio.* / wireless.* / aaa.* (our WLANs)  vlan.* (new rows)
-//	everything else — netconf.*, connectivity.*, route.*, ebtables.*,
-//	syslog.*, ntpclient.*, mgmt.*, dhcpd.*, httpd.*, bridge.*, dhcpc.* —
-//	must be IDENTICAL to the factory tree, or the push restarts (or
-//	deletes state from) a section we do not manage.
+//	  plus the exact-key and official-push exceptions zzZZAllowPrefix
+//	  documents at its declaration (mgmt.is_default,
+//	  ebtables.add_vlan.status, and the capture-pinned official-push
+//	  sections: mark, qos, macacl, resolv, iptables family, switch)
+//	everything else — netconf.*, connectivity.*, route.*, the rest of
+//	ebtables.*, syslog.*, ntpclient.*, mgmt.*, dhcpd.*, httpd.*,
+//	bridge.*, dhcpc.* — must be IDENTICAL to the factory tree, or the
+//	push restarts (or deletes state from) a section we do not manage.
 //
 // Part 2 — successive-push gates (night extension). render-fixed-sys.txt
 // is the SYNTHETIC night reference (sha256
@@ -89,7 +93,20 @@ const (
 	// tar part (WLAN-ACCEPTANCE A2). Baselines captured before the fix
 	// still contain the row; its removal is intended. Any OTHER mgmt.*
 	// delta remains a violation.
-	zzZZAllowPrefix = "unifi. users. sshd. radio. wireless. aaa. vlan. mgmt.is_default"
+	//
+	// Capture-pinned prefixes: the vendored U7LT official-controller
+	// capture (docs/evidence/U7LT-6.8.2.15592) proves the official push
+	// carries mark.*/qos.*/macacl.*/resolv.*/iptables.*/ip6tables.*/
+	// redirector.*/ipset.*/dnsmasq.*/switch.* rows that neither baseline
+	// carries, plus ebtables.add_vlan.status, an EXACT row-key like
+	// mgmt.is_default — the rest of ebtables must stay identical. They are
+	// intended, evidence-backed drift until the baselines are re-seeded
+	// from an observed bench U7PG2 apply
+	// (WLAN-ACCEPTANCE-6.8.2.15592.md §official-push closure). Do not
+	// remove these prefixes.
+	zzZZAllowPrefix = "unifi. users. sshd. radio. wireless. aaa. vlan. mgmt.is_default " +
+		"mark. qos. macacl. resolv. iptables. ip6tables. redirector. ipset. dnsmasq. switch. " +
+		"ebtables.add_vlan.status"
 )
 
 // zzHarnessRecord mirrors harness devices.json (mac aabbccddeeff):

@@ -655,11 +655,16 @@ func TestRadioIntentWinsOverEcho(t *testing.T) {
 }
 
 // Golden-style full render: the canonical evidence-derived input (the
-// worked-example device, no WLANs) pins the twelve section heads in STRICT
+// worked-example device, no WLANs) pins the section heads in STRICT
 // FIRST-OCCURRENCE ORDER (the only full-order pin in the repo), the exact
 // unifi block, the country rows, and the factory-echo blocks byte-for-byte
 // (the wireless compound itself is pinned by the live-evidence
-// worked-example test through the handler).
+// worked-example test through the handler). The record carries no
+// wifi_caps/wifi_caps2 and a fw_caps without bit 4, so the cap-gated
+// official-push sections (# mark, # switch, the radio acsdfs row) are
+// ABSENT here and asserted absent below — their present shapes are pinned
+// by the U7LT official-push goldens (officialpush_golden_test.go), their
+// bit-exact gating by TestOfficialPushCapGatesBitExact.
 func TestRenderGolden(t *testing.T) {
 	rec := renderRecord()
 	rec.RegulatoryCountryCode = 840
@@ -668,13 +673,17 @@ func TestRenderGolden(t *testing.T) {
 		t.Fatal(err)
 	}
 	sys := res.Text
-	// R4(b): the twelve section heads in STRICT first-occurrence order —
-	// the only full-order pin in the repo.
+	// R4(b): the section heads in STRICT first-occurrence order — the only
+	// full-order pin in the repo. # qos / # mac acl / # resolv / the
+	// iptables family are the unconditional official-push sections
+	// (docs/evidence/U7LT-6.8.2.15592); # mark and # switch are cap-gated
+	// and absent on this caps-less record.
 	prev := -1
 	for _, head := range []string{
 		"# unifi\n", "# users\n", "# wlans (radio)\n", "# vlan\n", "# bridge\n",
-		"# netconf\n", "# dhcpc\n", "# connectivity\n", "# syslog\n",
-		"# route\n", "# ntpclient\n", "# ebtables\n",
+		"# netconf\n", "# dhcpc\n", "# qos\n", "# mac acl\n", "# connectivity\n",
+		"# syslog\n", "# route\n", "# resolv\n", "# ntpclient\n", "# ebtables\n",
+		"# iptables\n", "# redirector\n", "# ipset\n", "# dnsmasq\n",
 	} {
 		i := strings.Index(sys, head)
 		if i < 0 {
@@ -689,6 +698,14 @@ func TestRenderGolden(t *testing.T) {
 	for _, wrong := range []string{"# system\n", "# sshd\n", "# misc\n"} {
 		if strings.Contains(sys, wrong) {
 			t.Fatalf("golden render carries the invented header %q:\n%s", wrong, sys)
+		}
+	}
+	// No cap-gated official-push row without its capability bit: the
+	// record carries no wifi_caps/wifi_caps2 (no mark block, no acsdfs)
+	// and fw_caps without bit 4 (no switch section).
+	for _, gated := range []string{"# mark\n", "mark.", "acsdfs=", "# switch\n", "switch."} {
+		if strings.Contains(sys, gated) {
+			t.Fatalf("caps-less golden render carries cap-gated %q:\n%s", gated, sys)
 		}
 	}
 	// Exact unifi block (canonical input: no anonymous ids, default site).
@@ -745,12 +762,17 @@ func TestRenderGolden(t *testing.T) {
 		"route.1.devname=br0\n" +
 		"route.1.ip=224.0.0.0\n" +
 		"route.1.netmask=3\n" +
+		"# resolv\n" +
+		"resolv.status=enabled\n" +
+		"resolv.nameserver.1.status=disabled\n" +
+		"resolv.nameserver.2.status=disabled\n" +
 		"# ntpclient\n" +
 		"ntpclient.status=enabled\n" +
 		"ntpclient.1.status=enabled\n" +
 		"ntpclient.1.server=0.ubnt.pool.ntp.org\n" +
 		"# ebtables\n" +
 		"ebtables.status=enabled\n" +
+		"ebtables.add_vlan.status=disabled\n" +
 		"ebtables.1.cmd=-t broute -A BROUTING -p 0x888e -i ath0 -j DROP\n" +
 		"mgmt.discovery.status=enabled\n" +
 		"mgmt.flavor=ace\n" +
